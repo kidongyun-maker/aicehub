@@ -293,6 +293,26 @@ details.bulk textarea { min-height: 120px; margin-top: 8px; }
 .word-list .w { font-weight: 700; min-width: 40%; }
 .word-list .m { color: var(--muted); }
 
+/* 단어장 상세: 눌러서 듣기·고른 단어 반복 듣기 */
+.wl-tools { display: flex; gap: 16px; padding: 0 4px 8px; border-bottom: 1px solid var(--line); }
+.wl-check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+.wl-check input, .wl-sel { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--primary); }
+.word-list.selectable li { align-items: center; padding: 4px; border-radius: 8px; }
+.word-list.selectable li.sel { background: var(--surface-2); }
+.word-list.selectable li.now { background: var(--primary-soft); outline: 2px solid var(--primary); }
+.wl-word {
+  flex: 1; min-width: 0; display: flex; gap: 12px; align-items: center; text-align: left;
+  background: none; border: 0; padding: 6px 0; font: inherit; color: inherit; cursor: pointer;
+}
+.wl-word .w { min-width: 40%; }
+.word-list.hide-m li:not(.show) .m { color: transparent; background: var(--line); border-radius: 6px; min-width: 4em; }
+.wl-play {
+  position: sticky; bottom: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin-top: 8px; padding: 8px; border-radius: 10px; background: var(--surface-2);
+}
+.wl-play select { width: auto; padding: 4px 8px; }
+.wl-play #wl-go { margin-left: auto; }
+
 /* ---------- 학습 화면 ---------- */
 
 .runner-top { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }

@@ -139,6 +139,26 @@ function speak(text) {
   speechSynthesis.speak(u);
 }
 
+// 말하기가 끝날 때까지 기다린다 (반복 듣기용). 끝 이벤트가 안 오는 브라우저가 있어 시간 제한도 둔다.
+function speakWait(text, lang = 'en-US', rate = 0.9) {
+  return new Promise((resolve) => {
+    if (!('speechSynthesis' in window) || !text) return resolve();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang;
+    u.rate = rate;
+    const voices = speechSynthesis.getVoices();
+    const voice = voices.find((v) => v.lang?.replace('_', '-') === lang) || voices.find((v) => v.lang?.startsWith(lang.slice(0, 2)));
+    if (voice) u.voice = voice;
+    const timer = setTimeout(resolve, 1500 + text.length * 250);
+    u.onend = u.onerror = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    speechSynthesis.speak(u);
+  });
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 const go = (path) => {
   if (location.hash === `#${path}`) render();
   else location.hash = path;
@@ -959,13 +979,33 @@ ${
       }
     </div>
 
-    <div class="section-title">단어 ${set.words.length}개</div>
+    <div class="section-title">단어 ${set.words.length}개 <span class="small muted" style="font-weight:400">· 단어를 누르면 발음과 뜻이 나와요</span></div>
     <div class="card">
-      <ul class="word-list">
+      <div class="wl-tools">
+        <label class="wl-check"><input type="checkbox" id="wl-all"> 전체 선택</label>
+        <label class="wl-check"><input type="checkbox" id="wl-hide"> 뜻 가리기</label>
+      </div>
+      <ul class="word-list selectable" id="wl">
         ${set.words
-          .map((w) => `<li><span class="w">${esc(w.word)}</span><span class="m">${esc(w.meaning)}</span></li>`)
+          .map(
+            (w, i) => `<li data-i="${i}">
+              <input type="checkbox" class="wl-sel" data-i="${i}" aria-label="${esc(w.word)} 선택">
+              <button type="button" class="wl-word"><span class="w">🔊 ${esc(w.word)}</span><span class="m">${esc(w.meaning)}</span></button>
+            </li>`
+          )
           .join('')}
       </ul>
+      <div class="wl-play">
+        <span class="small muted" id="wl-count">선택 0개</span>
+        <select id="wl-rep" aria-label="반복 횟수">
+          <option value="1">1번</option>
+          <option value="3" selected>3번</option>
+          <option value="5">5번</option>
+          <option value="0">계속</option>
+        </select>
+        <label class="wl-check small"><input type="checkbox" id="wl-ko" checked> 뜻도 읽기</label>
+        <button class="btn small primary" id="wl-go" disabled>▶ 선택 반복 듣기</button>
+      </div>
     </div>
     <div class="row" style="margin-top:16px">
       <a class="btn small" href="#/set/${id}/edit">✏️ 수정</a>
@@ -983,6 +1023,7 @@ ${
       })
       .catch(() => $thumbs.remove());
   document.getElementById('csv').onclick = () => db.downloadCsv(set);
+  setupWordList(set.words, isCurrent);
   $thumbs?.addEventListener('click', (e) => {
     if (e.target.tagName !== 'IMG') return;
     const box = document.createElement('div');
@@ -1001,6 +1042,94 @@ ${
       toast(err.message);
     }
   });
+}
+
+// 단어장 상세의 단어 목록: 눌러서 발음·뜻 보기, 고른 단어 반복 듣기
+function setupWordList(words, isCurrent) {
+  const $wl = document.getElementById('wl');
+  const $all = document.getElementById('wl-all');
+  const $hide = document.getElementById('wl-hide');
+  const $go = document.getElementById('wl-go');
+  const $count = document.getElementById('wl-count');
+  const $rep = document.getElementById('wl-rep');
+  const $ko = document.getElementById('wl-ko');
+  const rows = [...$wl.querySelectorAll('li')];
+  const boxes = [...$wl.querySelectorAll('.wl-sel')];
+  let playId = 0; // 바뀌면 진행 중인 반복 듣기가 멈춘다
+  let playing = false;
+
+  const selected = () => boxes.filter((b) => b.checked).map((b) => Number(b.dataset.i));
+  const refresh = () => {
+    const n = selected().length;
+    $count.textContent = `선택 ${n}개`;
+    $all.checked = n === boxes.length && n > 0;
+    $all.indeterminate = n > 0 && n < boxes.length;
+    $go.disabled = !playing && n === 0;
+    rows.forEach((r, i) => r.classList.toggle('sel', boxes[i].checked));
+  };
+  const setNow = (i) => rows.forEach((r, k) => r.classList.toggle('now', k === i));
+  const stop = () => {
+    playId++;
+    playing = false;
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    setNow(-1);
+    $go.textContent = '▶ 선택 반복 듣기';
+    $go.classList.add('primary');
+    refresh();
+  };
+
+  $all.onchange = () => {
+    boxes.forEach((b) => (b.checked = $all.checked));
+    refresh();
+  };
+  $hide.onchange = () => {
+    $wl.classList.toggle('hide-m', $hide.checked);
+    rows.forEach((r) => r.classList.remove('show'));
+  };
+  $wl.addEventListener('change', (e) => e.target.classList.contains('wl-sel') && refresh());
+  $wl.addEventListener('click', (e) => {
+    const btn = e.target.closest('.wl-word');
+    if (!btn) return;
+    if (playing) stop();
+    const li = btn.closest('li');
+    const w = words[Number(li.dataset.i)];
+    li.classList.add('show');
+    speak(w.word);
+  });
+
+  $go.onclick = async () => {
+    if (playing) return stop();
+    const list = selected();
+    if (!list.length) return;
+    const id = ++playId;
+    playing = true;
+    $go.textContent = '■ 멈추기';
+    $go.classList.remove('primary');
+    $go.disabled = false;
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    const times = Number($rep.value);
+    const alive = () => id === playId && isCurrent();
+    for (let round = 0; times === 0 || round < times; round++) {
+      for (const i of list) {
+        if (!alive()) return;
+        const w = words[i];
+        setNow(i);
+        rows[i].classList.add('show');
+        rows[i].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        await speakWait(w.word);
+        if (!alive()) return;
+        await sleep(400);
+        if ($ko.checked && alive()) await speakWait(w.meaning, 'ko-KR', 1);
+        if (!alive()) return;
+        await sleep(800);
+      }
+    }
+    if (alive()) {
+      stop();
+      toast('반복 듣기를 마쳤어요.');
+    }
+  };
+  refresh();
 }
 
 // ---------- 게임 ----------
