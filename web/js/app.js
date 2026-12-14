@@ -483,16 +483,41 @@ async function viewReport({ isCurrent }) {
 
 // ---------- 단어장 만들기 / 편집 ----------
 
+// 여러 줄 붙여넣기 해석. 반환: { words: [{word, meaning}], bad: [못 읽은 줄] }
+// 줄바꿈 또는 | 로 나눈다. 번호·글머리표·굵게(**)는 지우고, 구분자는
+// 탭, - – — ㅡ, : = 를 쓴다. 구분자가 없으면 "영어 부분 + 한글 부분"으로 나눈다.
+// 가져오기 링크(https://aicehub.com/?w=...)를 통째로 붙여넣어도 된다.
 function parseBulk(text) {
-  return text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
+  const link = String(text).match(/[?&]w=([^\s&#]+)/);
+  if (link) {
+    try {
+      const { words } = parseImport(decodeURIComponent(link[1].replace(/\+/g, ' ')));
+      if (words.length) return { words, bad: [] };
+    } catch {
+      /* 링크가 아니면 아래에서 줄 단위로 읽는다 */
+    }
+  }
+  const words = [];
+  const bad = [];
+  String(text)
+    .split(/\r?\n|\|/)
+    .map((line) => line.replace(/[\u00a0\u3000]/g, ' ').trim())
     .filter(Boolean)
-    .map((line) => {
-      const m = line.match(/^(.+?)\s*(?:\t|\s-\s|:|=|,|\s{2,})\s*(.+)$/) || line.match(/^([A-Za-z][A-Za-z\s'.-]*?)\s+([^A-Za-z].*)$/);
-      return m ? { word: m[1].trim(), meaning: m[2].trim() } : null;
-    })
-    .filter(Boolean);
+    .forEach((raw) => {
+      const line = raw
+        .replace(/^(?:[-*•·▪◦]\s+|\(?\d{1,3}[.)\]]?\s+)/, '') // 번호·글머리표
+        .replace(/\*\*|__|`/g, '') // 마크다운 굵게·코드
+        .replace(/\s(?:n|v|a|ad|adj|adv|idm|prep|conj|pron)\d?\.\s*(?=[^A-Za-z\s])/, ' ') // 단어 뒤 품사 표시 (n. v. adv. ...)
+        .trim();
+      const m =
+        line.match(/^(.+?)\s*(?:\t|\s[-–—ㅡ~]+\s|\s*[:：=]\s*)\s*(.+)$/) ||
+        line.match(/^([A-Za-z][A-Za-z\s'’.\-]*?[A-Za-z.])\s*[-–—ㅡ]?\s*([^A-Za-z\s(\-–—].*|\(.*)$/);
+      const word = m?.[1].trim();
+      const meaning = m?.[2].replace(/^[-–—ㅡ:=,]\s*/, '').trim();
+      if (word && meaning) words.push({ word, meaning });
+      else bad.push(raw);
+    });
+  return { words, bad };
 }
 
 // 단어 편집 표. words: [{id?, word, meaning, inferred?}]
@@ -552,11 +577,16 @@ function mountEditor(container, words) {
       container.querySelectorAll('input.word').item(rows.length - 1)?.focus();
     };
     container.querySelector('#bulkAdd').onclick = () => {
-      const parsed = parseBulk(container.querySelector('#bulk').value);
+      const { words: parsed, bad } = parseBulk(container.querySelector('#bulk').value);
       if (!parsed.length) return toast('"단어 - 뜻" 형식으로 한 줄에 하나씩 적어 주세요.');
       rows = [...rows.filter((r) => r.word.trim() || r.meaning.trim()), ...parsed];
       draw();
-      toast(`${parsed.length}개 추가했어요.`);
+      if (bad.length) {
+        // 못 읽은 줄은 상자에 남겨 두고 펼쳐서 보여 준다
+        container.querySelector('details.bulk').open = true;
+        container.querySelector('#bulk').value = bad.join('\n');
+        toast(`${parsed.length}개 추가했어요. ${bad.length}줄은 읽지 못해 상자에 남겨 뒀어요.`);
+      } else toast(`${parsed.length}개 추가했어요.`);
     };
     rows.forEach((_, i) => showSpell(i));
   };
