@@ -579,6 +579,7 @@ function parseBulk(text) {
 // 단어 편집 표. words: [{id?, word, meaning, inferred?}]
 function mountEditor(container, words) {
   let rows = words.map((w) => ({ ...w }));
+  let runBulk = null; // 붙여넣기 상자 → 표 (draw 안에서 정해진다)
   const draw = () => {
     container.innerHTML = `
       <table class="word-editor">
@@ -637,9 +638,12 @@ function mountEditor(container, words) {
     };
     const bulk = (replace) => {
       const { words: parsed, bad } = parseBulk(container.querySelector('#bulk').value);
-      if (!parsed.length) return toast('"단어 - 뜻" 형식으로 한 줄에 하나씩 적어 주세요.');
+      if (!parsed.length) {
+        toast('"단어 - 뜻" 형식으로 한 줄에 하나씩 적어 주세요.');
+        return false;
+      }
       const filled = rows.filter((r) => r.word.trim() || r.meaning.trim());
-      if (replace && filled.length && !confirm(`지금 있는 단어 ${filled.length}개를 지우고, 붙여넣은 ${parsed.length}개로 바꿀까요?`)) return;
+      if (replace && filled.length && !confirm(`지금 있는 단어 ${filled.length}개를 지우고, 붙여넣은 ${parsed.length}개로 바꿀까요?`)) return false;
       rows = replace ? parsed : [...filled, ...parsed];
       draw();
       if (bad.length) {
@@ -647,8 +651,13 @@ function mountEditor(container, words) {
         container.querySelector('details.bulk').open = true;
         container.querySelector('#bulk').value = bad.join('\n');
         toast(`${parsed.length}${replace ? '개로 바꿨어요' : '개 추가했어요'}. ${bad.length}줄은 읽지 못해 상자에 남겨 뒀어요.`);
-      } else toast(`${parsed.length}${replace ? '개로 바꿨어요' : '개 추가했어요'}.`);
+        return false;
+      }
+      container.querySelector('#bulk').value = '';
+      toast(`${parsed.length}${replace ? '개로 바꿨어요' : '개 추가했어요'}.`);
+      return true;
     };
+    runBulk = bulk;
     container.querySelector('#bulkAdd').onclick = () => bulk(false);
     container.querySelector('#bulkReplace')?.addEventListener('click', () => bulk(true));
     rows.forEach((_, i) => showSpell(i));
@@ -688,6 +697,19 @@ function mountEditor(container, words) {
     // 스펠링을 확인해 볼 단어 수 (사전을 아직 못 받았으면 0)
     spellIssues: () => rows.filter((r) => spellOf(r)?.ok === false).length,
     get: () => rows.map((r) => ({ id: r.id, word: r.word.trim(), meaning: r.meaning.trim() })),
+    // 저장 전에: 붙여넣기 상자에 남은 글이 있으면 먼저 표에 넣는다 ('목록에 추가'를 안 눌러도 되게)
+    // 반환: true = 계속 저장, false = 멈춤 (못 읽은 줄이 남음)
+    flushBulk: () => {
+      const box = container.querySelector('#bulk');
+      if (!box || !box.value.trim()) return true;
+      if (!parseBulk(box.value).words.length) {
+        box.closest('details').open = true;
+        box.focus();
+        toast('붙여넣기 상자에 읽을 수 없는 줄이 남아 있어요. 고치거나 지운 뒤 저장해 주세요.');
+        return false;
+      }
+      return runBulk(false);
+    },
     hasEmpty: () => rows.some((r) => !r.word.trim() !== !r.meaning.trim()),
     // 단어나 뜻 한쪽만 비어 저장을 막는 줄: 빨갛게 표시하고 첫 줄로 이동, 안내 글 반환
     showEmpty: () => {
@@ -937,6 +959,7 @@ async function viewNew({ query = {} } = {}) {
       run($ai, async () => showResult(mergePages([[], ...(await readPhotos(0, aiOne, 'AI가 사진을 읽는 중 (10~30초)'))]), 'AI'));
 
   document.getElementById('save').onclick = async (e) => {
+    if (!editor.flushBulk()) return;
     const words = editor.get().filter((w) => w.word || w.meaning);
     if (editor.hasEmpty()) return toast(editor.showEmpty());
     if (!words.length) return toast('단어를 1개 이상 입력해 주세요.');
@@ -972,6 +995,7 @@ async function viewEdit({ params: [id], isCurrent }) {
     </div>`;
   const editor = mountEditor(document.getElementById('editor'), set.words);
   document.getElementById('save').onclick = async () => {
+    if (!editor.flushBulk()) return;
     if (editor.hasEmpty()) return toast(editor.showEmpty());
     if (!editor.get().some((w) => w.word)) return toast('단어를 1개 이상 입력해 주세요.');
     if (!confirmSpell(editor)) return;
