@@ -124,7 +124,7 @@ function toast(msg) {
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
+  toastTimer = setTimeout(() => el.classList.remove('show'), Math.max(2500, String(msg).length * 80));
 }
 
 function speak(text) {
@@ -484,9 +484,58 @@ async function viewReport({ isCurrent }) {
 // ---------- 단어장 만들기 / 편집 ----------
 
 // 여러 줄 붙여넣기 해석. 반환: { words: [{word, meaning}], bad: [못 읽은 줄] }
-// 줄바꿈 또는 | 로 나눈다. 번호·글머리표·굵게(**)는 지우고, 구분자는
-// 탭, - – — ㅡ, : = 를 쓴다. 구분자가 없으면 "영어 부분 + 한글 부분"으로 나눈다.
-// 가져오기 링크(https://aicehub.com/?w=...)를 통째로 붙여넣어도 된다.
+// - 한 줄에 "단어 - 뜻" 하나. 구분자는 탭, - – — ㅡ, : = (없으면 "영어 부분 + 한글 부분"으로 나눈다)
+// - 번호·글머리표·굵게(**)·품사 표시(n. v1. adv.)는 지운다
+// - 표(| sway | 흔들다 |, 엑셀·AI 답의 표)와 "단어=뜻|단어=뜻" 형식, 가져오기 링크도 읽는다
+// - 한 줄에 여러 개가 이어 붙어 있어도("sway 흔들다 appropriate 알맞은") 나눠서 읽는다
+const POS = '(?:n|v|a|ad|adj|adv|idm|prep|conj|pron|int)\\d?\\.';
+const HEADER_CELL = /^(?:단어|뜻|의미|영어|한글|word|words|meaning|meanings|english|korean|no\.?|번호|#)$/i;
+
+function parseLine(raw) {
+  const line = raw
+    .replace(/^(?:[-*•·▪◦]\s+|\(?\d{1,3}[.)\]]?\s+)/, '') // 번호·글머리표
+    .replace(/\*\*|__|`/g, '') // 마크다운 굵게·코드
+    .replace(new RegExp(`\\s${POS}\\s*(?=[^A-Za-z\\s])`), ' ') // 단어 바로 뒤 품사 표시
+    .trim();
+  const m =
+    line.match(/^(.+?)\s*(?:\t|\s[-–—ㅡ~]+\s|\s*[:：=]\s*)\s*(.+)$/) ||
+    line.match(/^([A-Za-z][A-Za-z\s'’.\-]*?[A-Za-z.])\s*[-–—ㅡ]?\s*([^A-Za-z\s(\-–—].*|\(.*)$/);
+  const word = m?.[1].trim();
+  const meaning = cleanMeaning(m?.[2] || '');
+  return word && meaning && /[A-Za-z]/.test(word) ? { word, meaning } : null;
+}
+
+// 뜻 안의 품사 표시·뜻 번호(n1. ... 2. ...)를 지우고 "; "로 잇는다
+function cleanMeaning(text) {
+  return text
+    .replace(/^[-–—ㅡ:=,]\s*/, '')
+    .replace(new RegExp(`(^|\\s)${POS}\\s*`, 'g'), '$1; ')
+    .replace(/(^|\s)\d\.\s*(?=[^\d\s])/g, '$1; ')
+    .replace(/\s*;\s*(?:;\s*)*/g, '; ')
+    .replace(/^[;\s]+|[;\s]+$/g, '')
+    .trim();
+}
+
+// 한 줄에 여러 단어가 이어진 경우: 한글·괄호 뒤에 "영어 단어(+품사) + 한글"이 다시 나오면 거기서 자른다
+function splitRuns(line) {
+  if (!/[가-힣]/.test(line)) return [line];
+  const next = new RegExp(
+    `([가-힣)\\]~.,;])\\s+(?=(?:\\d{1,3}[.)]?\\s+)?[A-Za-z][A-Za-z'’\\-]*(?:\\s+[A-Za-z][A-Za-z'’\\-]*){0,4}\\s*(?:${POS}\\s*)?(?:[-–—ㅡ:=]\\s*)?[가-힣~(])`,
+    'g'
+  );
+  // 한글이 없는 조각(앞 번호 등)은 다음 조각에 붙인다
+  const out = [];
+  let carry = '';
+  for (const part of line.replace(next, '$1\n').split('\n')) {
+    if (/[가-힣]/.test(part)) {
+      out.push(carry + part);
+      carry = '';
+    } else carry += part + ' ';
+  }
+  if (carry) out.push(carry.trim());
+  return out;
+}
+
 function parseBulk(text) {
   const link = String(text).match(/[?&]w=([^\s&#]+)/);
   if (link) {
@@ -499,23 +548,30 @@ function parseBulk(text) {
   }
   const words = [];
   const bad = [];
+  const add = (raw) => {
+    const w = parseLine(raw);
+    if (w && (HEADER_CELL.test(w.word) || HEADER_CELL.test(w.meaning))) return; // 머리글 줄 (단어 / 뜻)
+    if (w) words.push(w);
+    else bad.push(raw);
+  };
   String(text)
-    .split(/\r?\n|\|/)
-    .map((line) => line.replace(/[\u00a0\u3000]/g, ' ').trim())
+    .split(/\r?\n/)
+    .map((line) => line.replace(/[ 　]/g, ' ').trim())
     .filter(Boolean)
-    .forEach((raw) => {
-      const line = raw
-        .replace(/^(?:[-*•·▪◦]\s+|\(?\d{1,3}[.)\]]?\s+)/, '') // 번호·글머리표
-        .replace(/\*\*|__|`/g, '') // 마크다운 굵게·코드
-        .replace(/\s(?:n|v|a|ad|adj|adv|idm|prep|conj|pron)\d?\.\s*(?=[^A-Za-z\s])/, ' ') // 단어 뒤 품사 표시 (n. v. adv. ...)
-        .trim();
-      const m =
-        line.match(/^(.+?)\s*(?:\t|\s[-–—ㅡ~]+\s|\s*[:：=]\s*)\s*(.+)$/) ||
-        line.match(/^([A-Za-z][A-Za-z\s'’.\-]*?[A-Za-z.])\s*[-–—ㅡ]?\s*([^A-Za-z\s(\-–—].*|\(.*)$/);
-      const word = m?.[1].trim();
-      const meaning = m?.[2].replace(/^[-–—ㅡ:=,]\s*/, '').trim();
-      if (word && meaning) words.push({ word, meaning });
-      else bad.push(raw);
+    .forEach((line) => {
+      if (line.includes('|')) {
+        const cells = line.split('|').map((c) => c.trim()).filter(Boolean);
+        if (cells.every((c) => /^:?-{2,}:?$/.test(c))) return; // 표 구분선
+        if (cells.length && cells.every((c) => parseLine(c))) return cells.forEach(add); // 단어=뜻|단어=뜻
+        const vals = cells.filter((c) => !/^\d{1,3}\.?$/.test(c)); // 번호 칸 빼기
+        if (vals.every((c) => HEADER_CELL.test(c))) return; // 표 머리글
+        if (vals.length >= 2 && vals.length % 2 === 0) {
+          for (let i = 0; i < vals.length; i += 2) add(`${vals[i]}\t${vals[i + 1]}`);
+          return;
+        }
+        return bad.push(line);
+      }
+      splitRuns(line).forEach((part) => part.trim() && add(part.trim()));
     });
   return { words, bad };
 }
@@ -530,7 +586,7 @@ function mountEditor(container, words) {
           ${rows
             .map(
               (r, i) => `
-            <tr class="${r.inferred ? 'inferred' : ''} ${r.word && !r.meaning ? 'missing' : ''}">
+            <tr class="${r.inferred ? 'inferred' : ''} ${r.word.trim() && !r.meaning.trim() ? 'missing' : ''} ${!r.word.trim() && r.meaning.trim() ? 'missing-word' : ''}">
               <td class="num">${i + 1}</td>
               <td><input type="text" class="word" data-i="${i}" value="${esc(r.word)}" placeholder="영어 단어" autocapitalize="off" autocorrect="off" spellcheck="false"></td>
               <td><input type="text" class="meaning" data-i="${i}" value="${esc(r.meaning)}" placeholder="뜻"></td>
@@ -548,7 +604,10 @@ function mountEditor(container, words) {
       <details class="bulk">
         <summary>여러 줄 한 번에 붙여넣기</summary>
         <textarea id="bulk" placeholder="apple - 사과&#10;banana : 바나나&#10;look after	돌보다"></textarea>
-        <button class="btn small" id="bulkAdd" style="margin-top:8px">목록에 추가</button>
+        <div class="row" style="margin-top:8px">
+          <button class="btn small primary" id="bulkAdd">목록에 추가</button>
+          ${rows.some((r) => r.word.trim() || r.meaning.trim()) ? '<button class="btn small" id="bulkReplace">지금 단어 지우고 이걸로 바꾸기</button>' : ''}
+        </div>
       </details>`;
     container.querySelectorAll('input').forEach((input) => {
       input.oninput = () => {
@@ -576,18 +635,22 @@ function mountEditor(container, words) {
       draw();
       container.querySelectorAll('input.word').item(rows.length - 1)?.focus();
     };
-    container.querySelector('#bulkAdd').onclick = () => {
+    const bulk = (replace) => {
       const { words: parsed, bad } = parseBulk(container.querySelector('#bulk').value);
       if (!parsed.length) return toast('"단어 - 뜻" 형식으로 한 줄에 하나씩 적어 주세요.');
-      rows = [...rows.filter((r) => r.word.trim() || r.meaning.trim()), ...parsed];
+      const filled = rows.filter((r) => r.word.trim() || r.meaning.trim());
+      if (replace && filled.length && !confirm(`지금 있는 단어 ${filled.length}개를 지우고, 붙여넣은 ${parsed.length}개로 바꿀까요?`)) return;
+      rows = replace ? parsed : [...filled, ...parsed];
       draw();
       if (bad.length) {
         // 못 읽은 줄은 상자에 남겨 두고 펼쳐서 보여 준다
         container.querySelector('details.bulk').open = true;
         container.querySelector('#bulk').value = bad.join('\n');
-        toast(`${parsed.length}개 추가했어요. ${bad.length}줄은 읽지 못해 상자에 남겨 뒀어요.`);
-      } else toast(`${parsed.length}개 추가했어요.`);
+        toast(`${parsed.length}${replace ? '개로 바꿨어요' : '개 추가했어요'}. ${bad.length}줄은 읽지 못해 상자에 남겨 뒀어요.`);
+      } else toast(`${parsed.length}${replace ? '개로 바꿨어요' : '개 추가했어요'}.`);
     };
+    container.querySelector('#bulkAdd').onclick = () => bulk(false);
+    container.querySelector('#bulkReplace')?.addEventListener('click', () => bulk(true));
     rows.forEach((_, i) => showSpell(i));
   };
 
@@ -626,13 +689,27 @@ function mountEditor(container, words) {
     spellIssues: () => rows.filter((r) => spellOf(r)?.ok === false).length,
     get: () => rows.map((r) => ({ id: r.id, word: r.word.trim(), meaning: r.meaning.trim() })),
     hasEmpty: () => rows.some((r) => !r.word.trim() !== !r.meaning.trim()),
+    // 단어나 뜻 한쪽만 비어 저장을 막는 줄: 빨갛게 표시하고 첫 줄로 이동, 안내 글 반환
+    showEmpty: () => {
+      const idx = rows.map((r, i) => (!r.word.trim() !== !r.meaning.trim() ? i : -1)).filter((i) => i >= 0);
+      if (!idx.length) return '';
+      draw();
+      const r = rows[idx[0]];
+      const input = container.querySelector(`input.${r.word.trim() ? 'meaning' : 'word'}[data-i="${idx[0]}"]`);
+      input?.scrollIntoView({ block: 'center' });
+      input?.focus();
+      const nums = idx.slice(0, 5).map((i) => i + 1).join(', ') + (idx.length > 5 ? ` 외 ${idx.length - 5}줄` : '');
+      return `${nums}번 줄의 ${r.word.trim() ? '뜻' : '단어'}이 비어 있어요. 채우거나 ✕로 지워 주세요.`;
+    },
   };
 }
 
 // 틀린 스펠링을 정답으로 외우지 않도록, 확인 안 한 단어가 있으면 저장 전에 한 번 묻는다
 function confirmSpell(editor) {
   const n = editor.spellIssues();
-  return !n || confirm(`스펠링을 확인해 볼 단어가 ${n}개 있어요 (⚠️ 표시).\n그래도 저장할까요?`);
+  if (!n || confirm(`스펠링을 확인해 볼 단어가 ${n}개 있어요 (⚠️ 표시).\n그래도 저장할까요?`)) return true;
+  toast(`⚠️ 표시된 단어 ${n}개를 확인한 뒤 다시 저장해 주세요.`);
+  return false;
 }
 
 const MAX_PHOTOS = 10;
@@ -861,7 +938,7 @@ async function viewNew({ query = {} } = {}) {
 
   document.getElementById('save').onclick = async (e) => {
     const words = editor.get().filter((w) => w.word || w.meaning);
-    if (editor.hasEmpty()) return toast('단어와 뜻을 모두 채워 주세요.');
+    if (editor.hasEmpty()) return toast(editor.showEmpty());
     if (!words.length) return toast('단어를 1개 이상 입력해 주세요.');
     if (!confirmSpell(editor)) return;
     e.target.disabled = true;
@@ -895,7 +972,8 @@ async function viewEdit({ params: [id], isCurrent }) {
     </div>`;
   const editor = mountEditor(document.getElementById('editor'), set.words);
   document.getElementById('save').onclick = async () => {
-    if (editor.hasEmpty()) return toast('단어와 뜻을 모두 채워 주세요.');
+    if (editor.hasEmpty()) return toast(editor.showEmpty());
+    if (!editor.get().some((w) => w.word)) return toast('단어를 1개 이상 입력해 주세요.');
     if (!confirmSpell(editor)) return;
     try {
       await db.updateSet(id, {

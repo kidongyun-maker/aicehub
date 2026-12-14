@@ -245,6 +245,7 @@ input:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3p
 .word-editor input { padding: 8px 10px; }
 .word-editor .inferred input.meaning { border-color: var(--warn); background: var(--warn-soft); }
 .word-editor .missing input.meaning { border-color: var(--bad); background: var(--bad-soft); }
+.word-editor .missing-word input.word { border-color: var(--bad); background: var(--bad-soft); }
 .legend { font-size: 13px; color: var(--muted); }
 .legend .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: var(--warn-soft); border: 1px solid var(--warn); vertical-align: -1px; }
 
