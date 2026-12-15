@@ -5,6 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#4f6bed">
   <title>서진이의 단어 암기장</title>
+  <script>
+    // 카카오톡 인앱 브라우저에서 열리면 외부 브라우저로 다시 연다 (안드로이드: 크롬, 아이폰: 사파리)
+    (function () {
+      var ua = navigator.userAgent || '';
+      if (!/KAKAOTALK/i.test(ua)) return;
+      // 한 번만 시도 (크롬이 없어 다시 인앱으로 돌아와도 무한 반복하지 않게)
+      try { if (sessionStorage.getItem('extOpened')) return; sessionStorage.setItem('extOpened', '1'); } catch (e) {}
+      var url = location.href;
+      if (/Android/i.test(ua)) {
+        // 크롬으로 열고, 크롬이 없으면 같은 주소를 기본 브라우저로 연다
+        location.href = 'intent://' + url.replace(/^https?:\/\//i, '') +
+          '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' +
+          encodeURIComponent(url) + ';end';
+      } else {
+        // 아이폰·아이패드: 카카오톡이 제공하는 외부 브라우저(사파리) 열기
+        location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(url);
+      }
+    })();
+  </script>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📘</text></svg>">
   <link rel="stylesheet" href="css/app.css?v=__V__">
   <script>
