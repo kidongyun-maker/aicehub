@@ -11,9 +11,8 @@ export const USERS = {
 };
 const STEPS = ['quiz', 'spell', 'meaning_write', 'spell_write', 'final'];
 
-// 사용자 번호 → Supabase 로그인 계정 (Supabase는 비밀번호 6자 이상이 필요해서 번호를 감싼다)
+// 사용자 번호 → Supabase 로그인 계정. 번호는 비밀이 아니라 계정 이름이고, 비밀번호는 Supabase에만 있다 (소스에 적지 않는다).
 const emailOf = (code) => `u${code}@example.com`;
-const passwordOf = (code) => `wordstudy-${code}`;
 
 let me = null;
 
@@ -48,12 +47,14 @@ export async function getMe() {
   return { user: await loadProfile(), passRate: PASS_RATE };
 }
 
-export async function login(code) {
-  if (!USERS[code]) throw new Error('사용자 번호가 올바르지 않습니다.');
-  const { error } = await sb.auth.signInWithPassword({ email: emailOf(code), password: passwordOf(code) });
+export async function login(code, password) {
+  if (!USERS[code]) throw new Error('학생이나 부모를 골라 주세요.');
+  if (!password) throw new Error('비밀번호를 입력해 주세요.');
+  const { error } = await sb.auth.signInWithPassword({ email: emailOf(code), password });
   if (error) {
     if (/rate|too many/i.test(error.message)) throw new Error('로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.');
-    throw new Error('로그인에 실패했습니다. Supabase에 계정이 만들어졌는지 확인해 주세요.');
+    if (/invalid login/i.test(error.message)) throw new Error('비밀번호가 맞지 않아요.');
+    throw new Error('로그인에 실패했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.');
   }
   const user = await loadProfile();
   if (!user) {

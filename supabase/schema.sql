@@ -273,12 +273,35 @@ grant select                         on public.attempts  to authenticated;
 grant execute on function public.my_code()   to authenticated;
 grant execute on function public.is_parent() to authenticated;
 
--- ---------- 외부 API (migrations/003_api.sql 과 같음) ----------
+-- ---------- 외부 API (migrations/006_api_key.sql 과 같음) ----------
+-- 저장 키: 원래 값은 저장하지 않고 해시만 남긴다. 화면이나 API로는 볼 수 없다.
+create table if not exists public.api_keys (
+  user_code  text primary key check (user_code in ('9585', '5238')),
+  key_hash   text not null unique,
+  created_at timestamptz not null default now()
+);
+alter table public.api_keys enable row level security;
+revoke all on public.api_keys from public, anon, authenticated;
+
+-- 새 저장 키 만들기 (SQL Editor에서만 실행 가능). 만들면 예전 키는 못 쓰게 된다.
+--   select public.make_api_key('9585');
+create or replace function public.make_api_key(p_code text)
+returns text language plpgsql security definer set search_path = public as $$
+declare
+  v_key text := 'aice_' || replace(gen_random_uuid()::text, '-', '');
+begin
+  insert into public.api_keys (user_code, key_hash)
+  values (p_code, encode(sha256(convert_to(v_key, 'UTF8')), 'hex'))
+  on conflict (user_code) do update set key_hash = excluded.key_hash, created_at = now();
+  return v_key;
+end $$;
+revoke all on function public.make_api_key(text) from public, anon, authenticated;
+
 create or replace function public.api_add_words(code text, words jsonb, title text default null)
 returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
-  v_code    text := trim(coalesce(code, ''));
+  v_code    text;
   v_title   text := left(trim(coalesce(title, '')), 60);
   v_words   jsonb := '[]'::jsonb;
   v_skipped int := 0;
@@ -288,8 +311,10 @@ declare
   v_word    text;
   v_meaning text;
 begin
-  if not exists (select 1 from public.profiles p where p.code = v_code) then
-    raise exception '인증번호(code)가 올바르지 않습니다.' using errcode = '28000';
+  select k.user_code into v_code from public.api_keys k
+   where k.key_hash = encode(sha256(convert_to(trim(coalesce(code, '')), 'UTF8')), 'hex');
+  if v_code is null then
+    raise exception '저장 키(code)가 올바르지 않습니다.' using errcode = '28000';
   end if;
   if jsonb_typeof(words) is distinct from 'array' then
     raise exception 'words 는 [{"word": "apple", "meaning": "사과"}] 형식의 배열이어야 합니다.' using errcode = '22023';
