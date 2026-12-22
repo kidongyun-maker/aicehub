@@ -956,6 +956,9 @@ body.b-flash::after {
   color: var(--text); text-decoration: none; text-align: left; box-shadow: var(--shadow);
 }
 .math-entry b { font-size: 16px; }
+/* 홈 화면의 시간표 입구 */
+.planner-entry { margin-top: 12px; }
+.planner-entry .math-entry-icon { background: #98e0cb; }
 .math-entry-icon {
   width: 44px; height: 44px; flex: none; border-radius: 12px; display: grid; place-items: center; font-size: 24px;
   background: linear-gradient(135deg, #4f6bed, #b5179e);

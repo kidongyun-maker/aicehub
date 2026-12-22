@@ -82,6 +82,14 @@ supabase/functions/extract-words/   (선택) AI 사진 추출 (Claude API 키 �
 - 공식 상세: 공식, 쉬운 설명, 재미있는 예시와 풀이, 외우는 꿀팁, 유래·역사 이야기, 그림(일부), 같은 유형의 다른 공식.
 - 내용은 `web/js/math-data.js` 에 하드코딩되어 있습니다. 수식은 KaTeX(LaTeX 문법)로 그리며, 화면보다 넓은 수식은 자동으로 줄여 한 줄에 맞춥니다.
 
+## 서진이의 뜨거운 겨울 (시간표 플래너)
+
+홈의 "🗓️ 서진이의 뜨거운 겨울"에서 들어갑니다 (`/planner/`). 단어 암기장과 로그인을 함께 쓰며, 로그인하지 않으면 내용이 보이지 않습니다.
+
+- 학원 시간표(매주 요일 또는 날짜 지정, 하루만 빼기), 월 달력, 독서기록(12~2월 10권 책장), 숙제(완료 그래프)
+- 파일: `web/planner/index.html`(화면), `web/js/planner.js`(동작), `web/js/planner-db.js`(Supabase 저장)
+- 처음 한 번 `supabase/migrations/005_planner.sql` 을 SQL Editor에서 실행해야 합니다.
+
 ## 외부 API (AI 연동)
 
 AI에게 **https://aicehub.com/api** 주소를 알려 주고 "이 사진 단어를 9585로 저장해 줘"라고 하면, AI가 설명서를 읽고 연동합니다.
