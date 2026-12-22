@@ -84,11 +84,7 @@ supabase/functions/extract-words/   (선택) AI 사진 추출 (Claude API 키 �
 
 ## 서진이의 뜨거운 겨울 (시간표 플래너)
 
-홈의 "🗓️ 서진이의 뜨거운 겨울"에서 들어갑니다 (`/planner/`). 단어 암기장과 로그인을 함께 쓰며, 로그인하지 않으면 내용이 보이지 않습니다.
-
-- 학원 시간표(매주 요일 또는 날짜 지정, 하루만 빼기), 월 달력, 독서기록(12~2월 10권 책장), 숙제(완료 그래프)
-- 파일: `web/planner/index.html`(화면), `web/js/planner.js`(동작), `web/js/planner-db.js`(Supabase 저장)
-- 처음 한 번 `supabase/migrations/005_planner.sql` 을 SQL Editor에서 실행해야 합니다.
+홈의 "🗓️ 서진이의 뜨거운 겨울"을 누르면 claude.ai에 있는 플래너(시간표·월 달력·독서기록·숙제)가 새 창으로 열립니다. 이 저장소에는 링크만 있고, 화면과 데이터는 모두 claude.ai에 있습니다. 볼 수 있게 공유된 claude.ai 계정으로 로그인해야 열립니다.
 
 ## 외부 API (AI 연동)
 
