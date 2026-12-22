@@ -393,6 +393,11 @@ async function viewHome({ isCurrent }) {
       <span class="plus">📷</span>
       <span>사진으로 단어장 만들기<small>교재·단어장 사진을 찍어 올리면 단어와 뜻을 정리해요</small></span>
     </a>
+    <a class="math-entry planner-entry" href="https://claude.ai/artifact/2qMnCszun2HT7RvqqvxKy2" target="_blank" rel="noopener">
+      <span class="math-entry-icon">🗓️</span>
+      <span><b>서진이의 뜨거운 겨울</b><br><span class="small muted">시간표 · 월 달력 · 독서기록 · 숙제</span></span>
+      <span class="m-chev">›</span>
+    </a>
     <div class="section-title">내 단어장 ${sets.length ? `(${sets.length})` : ''}</div>
     ${
       sets.length === 0
