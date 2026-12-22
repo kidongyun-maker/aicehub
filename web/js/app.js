@@ -319,14 +319,22 @@ async function render() {
 
 // ---------- 로그인 ----------
 
+// 이 기기에서 마지막으로 로그인한 사람을 미리 골라 둔다
+function lastWho() {
+  try { return localStorage.getItem('who') || '9585'; } catch { return '9585'; }
+}
+
 async function viewLogin() {
   $app.innerHTML = `
     ${themeSwitch()}
-    <form class="login" id="f" autocomplete="off">
+    <form class="login" id="f">
       <div class="logo">📘</div>
       <h1>서진이의 단어 암기장</h1>
-      <p class="muted">사용자 번호 4자리를 입력하세요</p>
-      <input id="code" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" aria-label="사용자 번호" autofocus>
+      <p class="muted">누구인지 고르고 비밀번호를 입력하세요</p>
+      <div class="who" role="radiogroup" aria-label="사용자">
+        ${Object.values(db.USERS).map((u) => `<label><input type="radio" name="who" value="${u.code}" ${u.code === lastWho() ? 'checked' : ''}><span>${u.name}</span></label>`).join('')}
+      </div>
+      <input id="pw" type="password" autocomplete="current-password" maxlength="72" aria-label="비밀번호" placeholder="비밀번호">
       <div class="error" id="err"></div>
       <button class="btn primary block" type="submit">시작하기</button>
       <a class="math-entry" href="#/math">
@@ -335,29 +343,26 @@ async function viewLogin() {
         <span class="m-chev">›</span>
       </a>
     </form>`;
-  const $code = document.getElementById('code');
+  const $pw = document.getElementById('pw');
   const $err = document.getElementById('err');
-  const submit = async () => {
+  const $btn = document.querySelector('#f button[type=submit]');
+  document.getElementById('f').onsubmit = async (e) => {
+    e.preventDefault();
     $err.textContent = '';
+    $btn.disabled = true;
     try {
-      const { user } = await db.login($code.value);
+      const who = document.querySelector('input[name=who]:checked')?.value;
+      const { user } = await db.login(who, $pw.value);
       state.me = user;
+      try { localStorage.setItem('who', who); } catch { /* 저장 못 해도 괜찮다 */ }
       const next = sessionStorage.getItem('afterLogin');
       sessionStorage.removeItem('afterLogin');
       go(next || '/');
     } catch (err) {
       $err.textContent = err.message;
-      $code.value = '';
-      $code.focus();
+      $btn.disabled = false;
+      $pw.select();
     }
-  };
-  document.getElementById('f').onsubmit = (e) => {
-    e.preventDefault();
-    submit();
-  };
-  $code.oninput = () => {
-    $code.value = $code.value.replace(/\D/g, '');
-    if ($code.value.length === 4) submit();
   };
 }
 

@@ -48,8 +48,9 @@ supabase/functions/extract-words/   (선택) AI 사진 추출 (Claude API 키 �
 2. **Authentication → Sign In / Providers**에서 **Allow new users to sign up**을 끕니다.
 3. **SQL Editor**에 `supabase/schema.sql` 전체를 붙여넣고 **Run**을 누릅니다.
 4. **Authentication → Users → Add user → Create new user**에서 두 계정을 만듭니다. 이때 **Auto Confirm User**를 체크합니다.
-   - `u9585@example.com` / 비밀번호 `wordstudy-9585`
-   - `u5238@example.com` / 비밀번호 `wordstudy-5238`
+   - `u9585@example.com` (학생)
+   - `u5238@example.com` (부모)
+   - 비밀번호는 서로 다르게, 추측하기 어렵게 정합니다. **소스나 설명서에 적지 않습니다.**
 5. **Project Settings → API**에서 Project URL과 anon(public) 키를 복사해 `web/js/config.js`에 넣습니다.
 6. (선택) AI 추출은 **Edge Functions → Deploy a new function → Via Editor**에서 설정합니다.
    - 이름은 `extract-words`로 하고, `supabase/functions/extract-words/index.ts` 내용을 붙여넣어 배포합니다.
@@ -71,7 +72,7 @@ supabase/functions/extract-words/   (선택) AI 사진 추출 (Claude API 키 �
   - 단어 목록 `web/data/words.txt`(약 830KB 압축 전송)는 수정 화면에서만 받고, 서버 없이 브라우저에서 비교합니다. 출처: [SCOWL](http://wordlist.aspell.net/)(wordlist-english, MIT) + [word-list](https://github.com/sindresorhus/word-list)(MIT).
 - **AI 인식 (선택)**: 위 6번을 설정하면 "✨ AI로 정확하게" 버튼이 생깁니다. Claude가 손글씨나 복잡한 사진도 읽고, 사진에 없는 뜻도 채워 줍니다. 사진 1장에 약 2~5센트가 듭니다.
 
-> 로그인은 사용자 번호만 입력하는 방식이라, 번호를 아는 사람은 누구나 들어올 수 있습니다(가족용 수준의 보안).
+> 로그인은 학생·부모를 고르고 비밀번호를 입력하는 방식입니다. 번호(9585, 5238)는 계정을 구분하는 이름일 뿐 비밀이 아닙니다.
 > 다른 이메일로 가입된 계정은 프로필이 없어서 어떤 데이터에도 접근할 수 없습니다.
 
 ## 서진이의 수학 공식
@@ -92,15 +93,15 @@ supabase/functions/extract-words/   (선택) AI 사진 추출 (Claude API 키 �
 
 ## 외부 API (AI 연동)
 
-AI에게 **https://aicehub.com/api** 주소를 알려 주고 "이 사진 단어를 9585로 저장해 줘"라고 하면, AI가 설명서를 읽고 연동합니다.
+AI에게 **https://aicehub.com/api** 주소를 알려 주고 저장 키와 함께 "이 사진 단어를 저장해 줘"라고 하면, AI가 설명서를 읽고 연동합니다.
 
-- **POST API**: `POST {SUPABASE_URL}/rest/v1/rpc/api_add_words`, 헤더 `apikey`(publishable 키), 본문 `{"code":"9585","title":"3과 단어","words":[{"word":"apple","meaning":"사과"}]}` → 새 단어장 링크를 돌려줌. 번호당 1시간 30개 제한.
-  - 처음 한 번 `supabase/migrations/003_api.sql` 을 SQL Editor에서 실행해야 합니다.
+- **POST API**: `POST {SUPABASE_URL}/rest/v1/rpc/api_add_words`, 헤더 `apikey`(publishable 키), 본문 `{"code":"저장 키","title":"3과 단어","words":[{"word":"apple","meaning":"사과"}]}` → 새 단어장 링크를 돌려줌. 사용자당 1시간 30개 제한.
+  - 처음 한 번 `supabase/migrations/006_api_key.sql` 을 SQL Editor에서 실행하고, `select public.make_api_key('9585');` 로 저장 키를 만듭니다. 키는 그때 한 번만 보입니다.
 
 > 뜻 직접 쓰기에서 '거의 맞은 답 인정'을 쓰려면 `supabase/migrations/004_near_accept.sql` 을 SQL Editor에서 한 번 실행합니다.
 - **가져오기 링크**: POST를 못 보내는 채팅 AI용. `https://aicehub.com/#/new?t=제목&w=apple=사과|look after=~을 돌보다` 를 열면 단어가 채워진 편집 화면이 열리고, 확인 후 저장합니다 (로그인 안 돼 있으면 로그인 후 그 화면으로 돌아옴).
 - 설명서 파일: `web/api/index.html`, `web/api/openapi.json`(ChatGPT GPTs 액션용), `web/llms.txt`.
-- 보안: 번호만 알면 단어장을 추가할 수 있습니다(로그인과 같은 가족용 수준). 단어장 추가만 되고, 조회·수정·삭제는 API로 할 수 없습니다.
+- 보안: 저장 키를 아는 사람만 단어장을 추가할 수 있습니다. 키가 새면 다시 만들면 예전 키는 못 쓰게 됩니다. 단어장 추가만 되고, 조회·수정·삭제는 API로 할 수 없습니다.
 
 ## 로컬에서 보기
 

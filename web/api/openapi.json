@@ -3,7 +3,7 @@
   "info": {
     "title": "서진이의 단어 암기장 Word API",
     "version": "1.0.0",
-    "description": "Save English words with Korean meanings into the family vocabulary app (https://aicehub.com). Ask the user for their 4-digit code (9585 student, 5238 parent); never guess it. Show the word list to the user before saving. Guide: https://aicehub.com/llms.txt"
+    "description": "Save English words with Korean meanings into the family vocabulary app (https://aicehub.com). Ask the user for their secret save key; never guess it. Show the word list to the user before saving. Guide: https://aicehub.com/llms.txt"
   },
   "servers": [
     {
@@ -64,8 +64,7 @@
                 "properties": {
                   "code": {
                     "type": "string",
-                    "pattern": "^[0-9]{4}$",
-                    "description": "User's 4-digit code"
+                    "description": "User's secret save key (starts with aice_)"
                   },
                   "title": {
                     "type": "string",
@@ -83,7 +82,7 @@
                 }
               },
               "example": {
-                "code": "9585",
+                "code": "<SAVE_KEY>",
                 "title": "3과 단어",
                 "words": [
                   {
@@ -135,7 +134,7 @@
             "description": "Bad words / rate limit (message explains)"
           },
           "403": {
-            "description": "Wrong code"
+            "description": "Wrong save key"
           }
         }
       }
